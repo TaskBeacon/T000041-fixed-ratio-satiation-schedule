@@ -193,7 +193,9 @@ def run_trial(
         },
         stim_id="work_prompt+work_counter+satiety_text+fixation",
     )
-    work_preview.show(duration=work_preview_duration, onset_trigger=settings.triggers.get("trial_onset"))
+    work_preview.show(duration=work_preview_duration, onset_trigger=settings.triggers.get("trial_onset")).to_dict(
+        trial_data
+    )
 
     for press_index in range(1, ratio_requirement + 1):
         completed_before = press_index - 1
@@ -254,7 +256,7 @@ def run_trial(
             timeout_trigger=settings.triggers.get("press_timeout"),
             correct_keys=[response_key],
             terminate_on_response=True,
-        )
+        ).to_dict(trial_data)
 
         onset_global = press_unit.get_state("onset_time_global", None)
         if first_onset_global is None and isinstance(onset_global, (int, float)):
@@ -359,7 +361,9 @@ def run_trial(
                 satiety_pct=satiety_after,
             )
         )
-        reward_unit.show(duration=reward_duration, onset_trigger=settings.triggers.get("reward_onset"))
+        reward_unit.show(duration=reward_duration, onset_trigger=settings.triggers.get("reward_onset")).to_dict(
+            trial_data
+        )
 
         satiation_unit = _make_text_unit(
             win=win,
@@ -389,7 +393,10 @@ def run_trial(
             )
         )
         satiation_unit.add_stim(stim_bank.get("fixation"))
-        satiation_unit.show(duration=satiation_duration, onset_trigger=settings.triggers.get("satiation_onset"))
+        satiation_unit.show(
+            duration=satiation_duration,
+            onset_trigger=settings.triggers.get("satiation_onset"),
+        ).to_dict(trial_data)
     else:
         trial_data.update(
             {
@@ -426,7 +433,7 @@ def run_trial(
         )
         timeout_unit.add_stim(stim_bank.get("timeout_text"))
         timeout_unit.add_stim(stim_bank.get("fixation"))
-        timeout_unit.show(duration=reward_duration)
+        timeout_unit.show(duration=reward_duration).to_dict(trial_data)
 
     iti_unit = _make_text_unit(
         win=win,
@@ -450,7 +457,7 @@ def run_trial(
         },
     )
     iti_unit.add_stim(stim_bank.get("fixation"))
-    iti_unit.show(duration=iti_duration, onset_trigger=settings.triggers.get("iti_onset"))
+    iti_unit.show(duration=iti_duration, onset_trigger=settings.triggers.get("iti_onset")).to_dict(trial_data)
 
     trial_data.update(
         {
