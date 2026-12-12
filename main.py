@@ -45,21 +45,6 @@ def _parse_args(task_root: Path) -> TaskRunOptions:
     )
 
 
-def _resolve_block_seed(settings: TaskSettings, block_index: int) -> int:
-    block_seed = getattr(settings, "block_seed", None)
-    if isinstance(block_seed, list) and block_index < len(block_seed):
-        candidate = block_seed[block_index]
-        if candidate is not None:
-            try:
-                return int(candidate)
-            except Exception:
-                pass
-    try:
-        return int(getattr(settings, "overall_seed", 41041))
-    except Exception:
-        return block_index + 1
-
-
 def _make_instruction_unit(win, kb, stim_bank, settings, trigger_runtime):
     unit = StimUnit("instruction_text", win, kb, runtime=trigger_runtime).add_stim(
         stim_bank.get("instruction_text")
@@ -98,7 +83,7 @@ def _make_block_break_unit(win, kb, stim_bank, trigger_runtime, *, block_num, to
         phase="block_break",
         deadline_s=None,
         valid_keys=["space"],
-        block_id=f"block_{block_num:02d}",
+        block_id=f"block_{block_num - 1:02d}",
         condition_id="block_break",
         task_factors={
             "stage": "block_break",
@@ -146,6 +131,8 @@ def run(options: TaskRunOptions):
     task_root = Path(__file__).resolve().parent
     cfg = load_config(str(options.config_path))
     mode = options.mode
+    if mode == "human" and ("qa" in cfg["raw"] or "sim" in cfg["raw"]):
+        raise ValueError("Human runs require a participant configuration")
 
     ctx = None
     output_dir = None
@@ -174,7 +161,7 @@ def _run_impl(*, mode: str, output_dir: Path | None, cfg: dict, participant_id: 
     task_root = Path(__file__).resolve().parent
 
     if mode == "qa":
-        subject_data = {"subject_id": "101"}
+        subject_data = {"subject_id": participant_id}
     elif mode == "sim":
         subject_data = {"subject_id": participant_id}
     else:
@@ -186,6 +173,7 @@ def _run_impl(*, mode: str, output_dir: Path | None, cfg: dict, participant_id: 
         settings.save_path = str(output_dir)
 
     settings.add_subinfo(subject_data)
+    settings.run_mode = mode
     settings.triggers = cfg["trigger_config"]
     settings.token_total = int(getattr(settings, "token_total", 0) or 0)
 
@@ -216,9 +204,9 @@ def _run_impl(*, mode: str, output_dir: Path | None, cfg: dict, participant_id: 
     total_blocks = int(getattr(settings, "total_blocks", 1) or 1)
 
     for block_idx in range(total_blocks):
-        block_seed = _resolve_block_seed(settings, block_idx)
+        block_seed = settings.block_seed[block_idx]
         if mode == "human":
-            count_down(win, 3, color="black")
+            count_down(win, int(settings.ready_duration), color="white", height=48)
 
         block = (
             BlockUnit(

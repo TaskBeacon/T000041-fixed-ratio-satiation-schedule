@@ -47,26 +47,18 @@ def parse_condition(condition: Any) -> str:
 
 def ratio_requirement_for_condition(condition: Any, settings: Any = None) -> int:
     token = parse_condition(condition)
-    mapping = dict(getattr(settings, "ratio_requirements", {}) or {})
-    for key, value in mapping.items():
-        if _normalize_token(key) == token:
-            try:
-                return int(value)
-            except Exception:
-                break
-    if token in DEFAULT_RATIO_REQUIREMENTS:
-        return int(DEFAULT_RATIO_REQUIREMENTS[token])
-    match = re.search(r"(\d+)", token)
-    if match:
-        return int(match.group(1))
-    raise ValueError(f"Unable to infer ratio requirement from condition {condition!r}")
+    mapping = getattr(settings, "ratio_requirements", DEFAULT_RATIO_REQUIREMENTS)
+    value = mapping.get(token)
+    if type(value) is not int or value < 1 or token != f"fr{value}":
+        raise ValueError(f"Invalid fixed ratio for {token}")
+    return value
 
 
 def reward_tokens_per_completion(settings: Any = None) -> int:
-    try:
-        return int(getattr(settings, "reward_tokens_per_completion", 1) or 1)
-    except Exception:
-        return 1
+    value = getattr(settings, "reward_tokens_per_completion", 1)
+    if type(value) is not int or value < 1:
+        raise ValueError("Invalid token increment")
+    return value
 
 
 def satiety_fraction(total_tokens: int, limit: int) -> float:
@@ -87,7 +79,7 @@ def _summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
     if not rows:
         return {
             "completion_rate": 0.0,
-            "mean_completion_ms": 0.0,
+            "mean_completion_ms": "—",
             "timeout_count": 0,
             "total_tokens": 0,
             "total_trials": 0,
@@ -111,7 +103,7 @@ def _summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         total_tokens = max(total_tokens, int(row.get("total_tokens_after", row.get("score_total", total_tokens)) or total_tokens))
 
     completion_rate = completion_count / len(rows)
-    mean_completion_ms = (completion_time_sum / completion_time_count) * 1000.0 if completion_time_count else 0.0
+    mean_completion_ms = round(completion_time_sum * 1000 / completion_time_count) if completion_time_count else "—"
     return {
         "completion_rate": completion_rate,
         "mean_completion_ms": mean_completion_ms,

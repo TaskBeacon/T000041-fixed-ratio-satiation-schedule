@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-from functools import partial
 from statistics import mean
 from typing import Any
 
@@ -13,38 +12,6 @@ from .utils import (
     reward_tokens_per_completion,
     satiety_fraction,
 )
-
-
-def _get_setting(settings: Any, *names: str, default: Any = None) -> Any:
-    for name in names:
-        if hasattr(settings, name):
-            value = getattr(settings, name)
-            if value is not None:
-                return value
-    return default
-
-
-def _condition_dict(condition: Any, settings: Any) -> dict[str, Any]:
-    if isinstance(condition, dict):
-        data = dict(condition)
-    else:
-        data = {"condition": condition}
-
-    condition_id = parse_condition(data)
-    ratio_requirement = data.get("ratio_requirement")
-    if ratio_requirement is None:
-        ratio_requirement = ratio_requirement_for_condition(condition_id, settings)
-
-    try:
-        ratio_requirement = int(ratio_requirement)
-    except Exception as exc:
-        raise ValueError(f"Invalid ratio requirement for condition {condition!r}") from exc
-
-    return {
-        "condition": condition_id,
-        "condition_id": condition_id,
-        "ratio_requirement": ratio_requirement,
-    }
 
 
 def _stim_ids(ids: list[str]) -> str:
@@ -102,26 +69,29 @@ def run_trial(
     """Run one fixed-ratio satiation trial."""
 
     trial_id = int(next_trial_id())
-    trial_spec = _condition_dict(condition, settings)
-    condition_id = str(trial_spec["condition_id"])
-    ratio_requirement = int(trial_spec["ratio_requirement"])
+    condition_id = parse_condition(condition)
+    ratio_requirement = ratio_requirement_for_condition(condition_id, settings)
 
     block_idx_value = int(block_idx if block_idx is not None else 0)
     block_num_value = block_idx_value + 1
     block_id_value = _resolve_block_id(block_id, block_num_value, "block")
 
-    press_timeout = float(_get_setting(settings, "press_timeout", default=1.2))
-    reward_duration = float(_get_setting(settings, "reward_duration", default=0.9))
-    satiation_duration = float(_get_setting(settings, "satiation_duration", default=1.2))
-    iti_duration = float(_get_setting(settings, "iti_duration", default=0.8))
-    satiety_limit = int(_get_setting(settings, "satiation_limit", default=12) or 12)
+    press_timeout = float(settings.press_timeout)
+    reward_duration = float(settings.reward_duration)
+    satiation_duration = float(settings.satiation_duration)
+    iti_duration = float(settings.iti_duration)
+    satiety_limit = int(settings.satiation_limit or 12)
     reward_tokens = reward_tokens_per_completion(settings)
     total_tokens_before = int(getattr(settings, "token_total", 0) or 0)
     satiety_before = satiety_fraction(total_tokens_before, satiety_limit)
-    response_key = str(_get_setting(settings, "response_key", default="space")).strip().lower()
+    response_key = str(settings.response_key).strip().lower()
 
     trial_data: dict[str, Any] = {
         "trial_id": trial_id,
+        "subject_id": settings.subject_id,
+        "run_mode": settings.run_mode,
+        "schedule_seed": block_seed,
+        "block_seed": block_seed,
         "block_id": block_id_value,
         "block_idx": block_idx_value,
         "block_num": block_num_value,
@@ -152,11 +122,11 @@ def run_trial(
     last_response_global: float | None = None
     work_timeout = False
 
-    work_preview_duration = min(0.6, press_timeout)
+    work_preview_duration = float(settings.work_preview_duration)
     work_preview = StimUnit("work_preview", win, kb, runtime=trigger_runtime)
     work_preview.add_stim(
         stim_bank.get_and_format(
-            "work_prompt",
+            "preview_prompt",
             required_presses=ratio_requirement,
         )
     )
@@ -191,7 +161,7 @@ def run_trial(
             "block_idx": block_idx_value,
             "block_num": block_num_value,
         },
-        stim_id="work_prompt+work_counter+satiety_text+fixation",
+        stim_id="preview_prompt+work_counter+satiety_text+fixation",
     )
     work_preview.show(duration=work_preview_duration, onset_trigger=settings.triggers.get("trial_onset")).to_dict(
         trial_data
@@ -258,13 +228,16 @@ def run_trial(
             terminate_on_response=True,
         ).to_dict(trial_data)
 
-        onset_global = press_unit.get_state("onset_time_global", None)
+        # PsyFlow's absolute onset clock can be integer seconds. Use the
+        # window flip timestamp on the same monotonic clock for every press.
+        onset_global = press_unit.get_state("flip_time", None)
+        if onset_global is None:
+            onset_global = press_unit.clock.getLastResetTime()
         if first_onset_global is None and isinstance(onset_global, (int, float)):
             first_onset_global = float(onset_global)
 
         response_key_pressed = press_unit.get_state("response", None)
         response_rt = press_unit.get_state("rt", None)
-        response_time_global = press_unit.get_state("response_time_global", None)
         response_hit = bool(press_unit.get_state("hit", False))
 
         if response_hit:
@@ -272,8 +245,7 @@ def run_trial(
                 press_rts.append(float(response_rt))
             except Exception:
                 pass
-            if isinstance(response_time_global, (int, float)):
-                last_response_global = float(response_time_global)
+            last_response_global = float(onset_global) + float(response_rt) if response_rt is not None else None
             press_events.append(
                 {
                     "press_index": press_index,
@@ -371,7 +343,7 @@ def run_trial(
             trigger_runtime=trigger_runtime,
             unit_label="satiation_pause",
             stim_bank=stim_bank,
-            stim_ids=["satiety_text", "fixation"],
+            stim_ids=["satiety_text"],
             phase="satiation_pause",
             trial_id=trial_id,
             block_id=block_id_value,
@@ -392,7 +364,6 @@ def run_trial(
                 satiety_pct=satiety_after,
             )
         )
-        satiation_unit.add_stim(stim_bank.get("fixation"))
         satiation_unit.show(
             duration=satiation_duration,
             onset_trigger=settings.triggers.get("satiation_onset"),
@@ -416,7 +387,7 @@ def run_trial(
             trigger_runtime=trigger_runtime,
             unit_label="timeout_feedback",
             stim_bank=stim_bank,
-            stim_ids=["timeout_text", "fixation"],
+            stim_ids=["timeout_text"],
             phase="timeout_feedback",
             trial_id=trial_id,
             block_id=block_id_value,
@@ -432,8 +403,7 @@ def run_trial(
             },
         )
         timeout_unit.add_stim(stim_bank.get("timeout_text"))
-        timeout_unit.add_stim(stim_bank.get("fixation"))
-        timeout_unit.show(duration=reward_duration).to_dict(trial_data)
+        timeout_unit.show(duration=reward_duration, onset_trigger=settings.triggers["timeout_feedback_onset"]).to_dict(trial_data)
 
     iti_unit = _make_text_unit(
         win=win,

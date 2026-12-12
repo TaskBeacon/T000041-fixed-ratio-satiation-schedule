@@ -59,55 +59,43 @@ task:
     fr20: 20
   satiation_limit: 12
   reward_tokens_per_completion: 1
-  instruction_font: SimHei
-  body_font: SimHei
-  prompt_font: SimHei
-  font_size_large: 34
-  font_size_medium: 28
-  font_size_small: 24
-  prompt_y: 120
-  counter_y: 18
-  satiety_y: -84
-  reward_token_y: 26
-  reward_text_y: -118
 
 timing:
-  instruction_pause_duration: 0.1
+  work_preview_duration: 0.6
   ready_duration: 3.0
   press_timeout: 1.2
   reward_duration: 0.9
   satiation_duration: 1.2
   iti_duration: 0.8
-  block_break_duration: 3.0
 
 stimuli:
   instruction_text:
     type: text
     font: SimHei
     text: |-
-      你将进行一个固定比率按键任务。
-      每一轮都需要连续按空格若干次，达到要求后才能获得 1 个代币。
-      代币越多，屏幕上的饱腹指数越高。
-      请尽量稳定、快速地完成每一轮。
+      每轮先显示需要按空格的次数。
+      看到“开始”后，请逐次按下并松开空格，直到完成本轮。
+      每次按键限时 1.2 秒，超时则本轮结束，没有奖励。
+      完成一轮可获得 1 个代币。饱腹指数在 12 个代币时达到上限。
+      指数达到上限后仍可继续获得代币。
+
       按空格开始。
     color: white
     height: 28
     wrapWidth: 1000
-  block_ready:
+  preview_prompt:
     type: text
     font: SimHei
-    text: |-
-      第 {block_num}/{total_blocks} 组即将开始
-      按空格继续
-    color: white
+    text: 准备按空格 {required_presses} 次，请等待
+    color: yellow
     height: 30
-    wrapWidth: 960
-    pos: [0, 0]
+    wrapWidth: 1000
+    pos: [0, 120]
   work_prompt:
     type: text
     font: SimHei
     text: |-
-      本轮固定比率要求：连续按空格 {required_presses} 次
+      开始，连续按空格 {required_presses} 次
     color: white
     height: 30
     wrapWidth: 1000
@@ -127,7 +115,7 @@ stimuli:
     text: +
     color: white
     height: 44
-    pos: [0, -120]
+    pos: [0, -180]
   satiety_text:
     type: text
     font: SimHei
@@ -151,7 +139,7 @@ stimuli:
     color: white
     height: 30
     wrapWidth: 900
-    pos: [0, -118]
+    pos: [0, -146]
   timeout_text:
     type: text
     font: SimHei
@@ -160,14 +148,14 @@ stimuli:
     color: [1.0, 0.7, 0.3]
     height: 30
     wrapWidth: 900
-    pos: [0, -118]
+    pos: [0, -146]
   block_break:
     type: text
     font: SimHei
     text: |-
       第 {block_num}/{total_blocks} 组完成
       完成率：{block_completion_rate:.1%}
-      平均完成用时：{mean_completion_ms:.0f} ms
+      平均完成用时：{mean_completion_ms} 毫秒
       累计代币：{total_tokens}
 
       准备好后按空格继续
@@ -182,7 +170,7 @@ stimuli:
       任务结束
       总完成率：{total_completion_rate:.1%}
       累计代币：{total_tokens}
-      平均完成用时：{mean_completion_ms:.0f} ms
+      平均完成用时：{mean_completion_ms} 毫秒
 
       按空格退出
     color: white
@@ -202,6 +190,7 @@ triggers:
     press_timeout: 23
     reward_onset: 30
     satiation_onset: 31
+    timeout_feedback_onset: 32
     iti_onset: 40
   driver:
     type: mock
@@ -214,7 +203,7 @@ triggers:
 qa:
   output_dir: outputs/qa
   enable_scaling: true
-  timing_scale: 0.2
+  timing_scale: 0.3
   min_frames: 1
   strict: false
   max_wait_s: 10.0

@@ -78,7 +78,7 @@ All human settings are defined in `config/config.yaml`. QA and smoke-test overri
 
 | Field | Meaning |
 |---|---|
-| `subject_id` | 3-digit participant identifier used to seed the run. |
+| `subject_id` | 3-digit participant identifier. The block seeds are fixed across participants. |
 
 ### b. Window Settings
 
@@ -97,11 +97,11 @@ All human settings are defined in `config/config.yaml`. QA and smoke-test overri
 | Name | Type | Description |
 |---|---|---|
 | `instruction_text` | text | Chinese instructions that explain the fixed-ratio pressing rule and the space-key response. |
-| `block_ready` | text | Block-start text kept in config; human mode currently uses a 3-second countdown helper before each block. |
+| `preview_prompt` | text | Yellow wait cue before pressing is enabled. |
 | `work_prompt` | text | Shows the required number of presses for the current trial. |
 | `work_counter` | text | Shows the current press count out of the requirement. |
 | `satiety_text` | text | Shows the current satiety percentage. |
-| `fixation` | text | Centered plus sign used during work, feedback, and ITI screens. |
+| `fixation` | text | Lower plus sign used during work and ITI screens. |
 | `reward_token` | circle | Gold token drawn on the reward screen. |
 | `reward_text` | text | Reward confirmation that indicates a token has been delivered. |
 | `timeout_text` | text | Timeout feedback shown when a press window closes before completion. |
@@ -112,13 +112,13 @@ All human settings are defined in `config/config.yaml`. QA and smoke-test overri
 
 | Phase | Duration |
 |---|---|
-| Instruction pause | `0.0 s` |
+| Preview | `0.6 s` |
 | Ready / countdown | `3.0 s` |
 | Press timeout | `1.2 s` |
 | Reward display | `0.9 s` |
 | Satiation pause | `1.2 s` |
 | Inter-trial interval | `0.8 s` |
-| Block break | `3.0 s` |
+| Block break | Space to continue |
 
 ### e. Triggers
 
@@ -134,6 +134,7 @@ All human settings are defined in `config/config.yaml`. QA and smoke-test overri
 | Press timeout | `23` |
 | Reward onset | `30` |
 | Satiation onset | `31` |
+| Timeout feedback onset | `32` |
 | ITI onset | `40` |
 
 ### f. Adaptive Controller
@@ -159,4 +160,11 @@ All human settings are defined in `config/config.yaml`. QA and smoke-test overri
 
 Fixed-ratio satiation schedules are used to study effort allocation, persistence, and reward accumulation under increasing response requirements. In this implementation, each trial requires repeated space-bar presses to satisfy one of three fixed-ratio contingencies: FR5, FR10, or FR20. Successful completion delivers one token, and the cumulative token count is converted into a satiety signal that grows across the session.
 
-The task is organized into three balanced blocks in human mode, with shortened QA and simulation profiles that preserve the same state machine for validation. The trial sequence is a work preview, repeated work windows, reward delivery or timeout feedback, satiation pause, and ITI. Performance is summarized using completion rate, completion time, timeout count, and total token accumulation, making the paradigm suitable for behavioral studies of motivation and effort-based responding.
+The task is organized into three balanced blocks in human mode, with shortened QA and simulation profiles that preserve the same state machine for validation. Only completed trials include a satiation pause. A missed press leads to timeout feedback and ITI. Performance is summarized using completion rate, completion time, timeout count, and total token accumulation, making the paradigm suitable for behavioral studies of motivation and effort-based responding.
+
+## Interpretation and data
+
+The yellow preview lasts 0.6 s. Start tapping when the white cue appears. Each press has its own 1.2 s deadline. A missed press ends the trial immediately. The index reaches 100% after 12 tokens, but rewards continue. This index represents cumulative token exposure and cannot establish physiological satiety or subjective reward devaluation. Elapsed time, practice and fatigue also change with exposure.
+
+Each trial carries `subject_id`, `run_mode`, `schedule_seed`, a JSON press trace and the token totals. `response_key` names the configured key. Use `press_trace_json` for observed responses. `work_completion_s` spans the first active window to the final successful response and is missing on a timeout. Mean latency uses completed trials only. If none finish, the summary displays a dash.
+The native calculation uses the first and last window flip timestamps plus the final RT. Use these instead of subtracting whole-second epoch timestamps in legacy exports.

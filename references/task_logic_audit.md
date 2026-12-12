@@ -46,12 +46,14 @@
 
 ### Trial State Machine
 
+0. `work_preview` shows a yellow wait prompt and the upcoming ratio for 0.6 s. Trigger 20 marks its onset. No response is collected.
+
 1. `work_press`
-   - Onset trigger: `trial_onset` on the first press window of the trial; `press_onset` on each press window
+   - Onset trigger: `press_onset` on each press window
    - Stimuli shown: work prompt, press counter, satiety text, and a neutral center fixation
    - Valid keys: `space`
    - Timeout behavior: if any press window times out before the required count is met, the trial ends without reward
-   - Next state: `reward_delivery` when the required count is reached, otherwise `timeout_feedback` or direct ITI
+   - Next state: `reward_delivery` when the required count is reached, otherwise `timeout_feedback` followed by ITI
 
 2. `reward_delivery`
    - Onset trigger: `reward_onset`
@@ -132,14 +134,14 @@ For every screen with multiple simultaneous options/stimuli:
 
 - Screen name: work screen
   - Stimulus IDs shown together: `work_prompt`, `work_counter`, `satiety_text`, `fixation`
-  - Layout anchors (`pos`): prompt near `y=120`, counter near `y=18`, satiety text near `y=-84`, fixation near center/lower center
+  - Layout anchors (`pos`): prompt near `y=120`, counter near `y=18`, satiety text near `y=-84`, fixation at y=-180
   - Size/spacing (`height`, width, wrap): prompt 30 px, counter 32 px, satiety 26 px, wrap width 800 to 1000 px
   - Readability/overlap checks: text blocks are vertically separated; no debug labels are shown to participants
   - Rationale: the participant needs a stable count of presses plus a visible satiety indicator
 
 - Screen name: reward screen
   - Stimulus IDs shown together: `reward_token`, `reward_text`, `satiety_text`
-  - Layout anchors (`pos`): reward token centered at `y≈22`, reward text below at `y≈-118`, satiety text below that
+  - Layout anchors (`pos`): reward token centered at `y≈22`, reward text below at `y≈-146`, satiety text at y=-84
   - Size/spacing (`height`, width, wrap): token radius 42 px, text 30 px, wrap width 900 px
   - Readability/overlap checks: token is visually distinct from the text block; text lines are stacked
   - Rationale: reinforce the moment of reward delivery and show cumulative satiety
@@ -157,12 +159,13 @@ For every screen with multiple simultaneous options/stimuli:
 - `exp_end`: experiment end
 - `block_onset`: each block start
 - `block_end`: each block end
-- `trial_onset`: first work-window onset in each trial
+- `trial_onset`: preview onset in each trial
 - `press_onset`: each press window onset
 - `press_response`: every successful space press
 - `press_timeout`: press-window timeout
 - `reward_onset`: reward token screen onset
 - `satiation_onset`: satiety screen onset
+- `timeout_feedback_onset` (32) marks a missed trial and skips reward and satiation.
 - `iti_onset`: ITI onset
 
 ## 7. Architecture Decisions (Auditability)
@@ -195,3 +198,5 @@ List any inferred decisions not directly specified by references:
 
 - Participant-facing labels/instructions/options should be config-defined whenever possible.
 - `src/run_trial.py` should not hardcode participant-facing text that would require code edits for localization.
+
+The token index is a deterministic cumulative display. Its upper bound only limits the display. It does not suppress further rewards or directly measure physiological satiety. The completion measure uses the first and last press window flip timestamps plus final RT, excluding preview. Failed trials preserve partial press histories without a completion latency.
